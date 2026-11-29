@@ -1,0 +1,8 @@
+section entry load 0
+section code
+section rodata
+section initgl_start
+section initgl
+section initgl_end
+section rwdata
+section bss,bss

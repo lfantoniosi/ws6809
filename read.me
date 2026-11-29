@@ -1,0 +1,183 @@
+WS — native MC6809 editor for OS-9 Level II
+
+This folder is a standalone build of the editor. Copy it anywhere; its Makefile
+uses the files in this folder and a compiler/toolchain. It contains
+no test suite, emulator launcher, disassembly, decompiler output, or recovery
+pipeline. The C and assembly implement the editor directly on the 6809.
+
+Requirements
+
+  GNU Make
+  CMOC with its OS-9 C runtime libraries (found or built automatically)
+  LWTOOLS: lwasm, lwar and lwlink
+  Toolshed: os9
+  Python 3
+  A C preprocessor usable by CMOC
+
+The current build is verified with CMOC 0.1.86 (stahta01/cmoc) from commit
+03f04a78f6426e84e2af72e26c8841adf18c4a8e. Compiler changes can affect the tight
+OS-9 memory budget; the build checks the resident and command-module sizes.
+The Makefile looks for CMOC in .toolchain/bin, then PATH, then the existing
+compiler in the surrounding development checkout. That last location is an
+optional convenience; an exported copy does not require the parent project.
+If none is found, make downloads the pinned compiler source and builds CMOC
+and its OS-9 libraries in .toolchain/. Nothing is installed system-wide.
+
+Installing CMOC
+
+Recommended: install the pinned compiler locally for this editor. From the
+source folder:
+
+  make toolchain
+  .toolchain/bin/cmoc --version
+  make
+
+make toolchain downloads https://github.com/stahta01/cmoc.git, checks out the
+commit listed above, builds the compiler and its OS-9 libraries, and installs
+both under .toolchain/. It needs network access on the first run. No sudo is
+needed, and it does not change /usr/local or /opt/homebrew. make clean keeps
+this compiler installation, so later builds reuse it.
+
+On macOS, install Apple's Command Line Tools first if they are missing:
+
+  xcode-select --install
+
+With Homebrew installed, install the remaining compiler-build prerequisites:
+
+  brew install git python bison flex lwtools
+  export PATH="$(brew --prefix bison)/bin:$(brew --prefix flex)/bin:$PATH"
+
+Then run the three make toolchain / version / make commands above from this
+source folder. LWTOOLS supplies lwasm, lwar and lwlink. Toolshed's os9 utility
+must also be on PATH to create ws.dsk; it is separate from CMOC. make cmds only
+builds the runtime files and does not require the os9 disk utility.
+
+Linux installation (Debian/Ubuntu and Fedora)
+
+On Debian or Ubuntu, install the native build tools:
+
+  sudo apt update
+  sudo apt install build-essential git bison flex perl python3 curl ca-certificates
+
+On Fedora, use:
+
+  sudo dnf install gcc gcc-c++ make git bison flex perl python3 curl ca-certificates
+
+From this editor's source folder, build LWTOOLS locally if lwasm, lwar and
+lwlink are not already on PATH:
+
+  mkdir -p .toolchain/src "$HOME/.local/bin"
+  curl -fL https://www.lwtools.ca/releases/lwtools/lwtools-4.25.tar.gz -o .toolchain/src/lwtools-4.25.tar.gz
+  tar -xzf .toolchain/src/lwtools-4.25.tar.gz -C .toolchain/src
+  make -C .toolchain/src/lwtools-4.25 -j4
+  install -m 755 .toolchain/src/lwtools-4.25/lwasm/lwasm .toolchain/src/lwtools-4.25/lwar/lwar .toolchain/src/lwtools-4.25/lwlink/lwlink "$HOME/.local/bin/"
+  export PATH="$HOME/.local/bin:$PATH"
+
+Then install the pinned CMOC and build the editor:
+
+  make toolchain
+  .toolchain/bin/cmoc --version
+  make cmds
+
+make cmds produces all 24 OS-9 runtime files without requiring Toolshed. To
+also create ws.dsk, install Toolshed's os9 utility. If it is not already on
+PATH, its command-line tools can be built locally without the FUSE component:
+
+  git clone https://github.com/nitros9project/toolshed.git .toolchain/src/toolshed
+  make -C .toolchain/src/toolshed/build/unix NO_COCOFUSE=1
+  install -m 755 .toolchain/src/toolshed/build/unix/os9/os9 "$HOME/.local/bin/"
+  make disk
+
+The LWTOOLS and Toolshed commands above install executables in your personal
+~/.local/bin; only the distribution package installation requires sudo. Keep
+~/.local/bin on PATH in future terminals (for example, add the export line to
+~/.profile or your shell's startup file). The editor and CMOC builds need no
+emulator and make no system-wide compiler changes.
+
+To use this CMOC from your shell as well, while in the source folder:
+
+  export PATH="$PWD/.toolchain/bin:$PATH"
+  cmoc --version
+
+The Makefile finds the local compiler automatically; exporting PATH is optional.
+Compiler sources and binaries are a generated local cache, not bundled editor
+sources. Setup logs are .toolchain/logs/configure.log, build.log and install.log.
+If setup fails, inspect the log named in the error and rerun make toolchain.
+
+Installation references:
+  https://www.lwtools.ca/
+  https://github.com/nitros9project/toolshed
+  https://formulae.brew.sh/formula/lwtools
+  https://formulae.brew.sh/formula/bison
+  https://formulae.brew.sh/formula/flex
+  https://developer.apple.com/documentation/xcode/installing-the-command-line-tools/
+
+Build
+
+  make
+
+This compiles the C and assembly, links the native OS-9 command modules, places
+all runtime files in cmds/, and creates ws.dsk. Parallel builds are supported:
+
+  make -j4
+
+Individual outputs:
+
+  make cmds
+  make disk
+  make disk DISK_IMAGE=my-wordstar.dsk
+  make clean
+
+Override tool locations when needed:
+
+  make CMOC=/path/to/cmoc
+  make CMOC=/path/to/cmoc CMOC_LIB=/path/to/share/cmoc/lib
+
+LWASM, LWLINK, PYTHON and OS9 can also be overridden. Normally CMOC_LIB is
+obtained from the compiler's own help output. No parent editor sources or
+build outputs are required. Intermediate assembly, objects and link maps go in
+build/. make clean preserves .toolchain/ so subsequent builds reuse CMOC.
+
+Disk and installation
+
+ws.dsk is a freshly formatted 2 MiB OS-9 RBF disk image (8,192 logical sectors
+of 256 bytes). The free space accommodates Alice saves, backups and disk buffers.
+It contains /CMDS with ws, 21 native command modules, WSMSGS.OVR and
+SPELSTAR.DCT, plus /DOCS/ALICE.TXT. Each file is read back and verified. This is a
+program/data disk, without an OS-9 boot file or operating system.
+
+The disk target regenerates its output when its inputs change, replacing that
+generated image. Keep documents you edit on a separate image or copy them out
+before rebuilding. make clean removes build/, cmds/ and the default ws.dsk;
+it leaves a custom DISK_IMAGE path alone.
+
+Copy all files from cmds/ into an OS-9 execution directory and set owner/public
+read and execute permissions on every runtime file. The supplied disk already
+has those permissions set. With the supplied
+disk mounted as /dd:
+
+  chx /dd/cmds
+  chd /dd/docs
+  ws ALICE.TXT
+
+For a non-document file:
+
+  ws -n /dd/sourcecode/example.asm
+
+The editor finds its runtime modules and resources through the current execution
+directory (chx), and documents through the data directory (chd). It needs write
+space for disk buffering and saves. It links native OS-9 subroutine modules;
+the text buffer stays mapped while command-code modules are switched.
+
+Contents
+
+  src/        C, 6809 assembly, headers and the command-module link script
+  include/    Build-ready UI strings, key bindings and rendering data
+  resources/  WSMSGS.OVR (runtime messages), SPELSTAR.DCT (spelling dictionary)
+  docs/       Alice's Adventures in Wonderland sample text
+  tools/      Local compiler setup, module packaging, budget checks and disk creation
+  Makefile    Build, compiler setup and disk targets
+
+The two binary resources are required at runtime. No original executable or
+executable Z80 overlays are included. UI data headers are supplied as source;
+they do not require regenerating from any original binary.

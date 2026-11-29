@@ -1,0 +1,8 @@
+/build/
+/cmds/
+/.toolchain/
+/*.dsk
+/*.img
+__pycache__/
+*.pyc
+.DS_Store
